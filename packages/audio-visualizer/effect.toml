@@ -1,0 +1,35 @@
+﻿[effect]
+id = "audio_visualizer"
+name = "Audio Visualizer"
+category = "Audio & Reactive"
+kind = "overlay"
+version = "1.0.0"
+author = "Armagan Bice"
+
+[shader]
+entry = "fs_main"
+file = "shader.wgsl"
+
+[[params]]
+id = "bar_count"
+name = "Bar Count"
+type = "float"
+default = 48.0
+min = 16.0
+max = 96.0
+
+[[params]]
+id = "sensitivity"
+name = "Beat Sensitivity"
+type = "float"
+default = 1.4
+min = 0.2
+max = 3.0
+
+[[params]]
+id = "style_mode"
+name = "Style (0: Bars, 1: Radial)"
+type = "float"
+default = 0.0
+min = 0.0
+max = 1.0
