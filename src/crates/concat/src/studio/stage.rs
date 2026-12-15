@@ -21,7 +21,97 @@ fn write_number(clip: &mut Item, property: KeyProperty, value: f64, at: Tick) {
     doc_view::write_at(doc_view::animated_mut(clip, property), value, at);
 }
 
+/// The `[stage]` table of the package a layer runs first, with the
+/// package's manifest and the layer's link to it. None for anything but an
+/// effect layer whose package places what it draws.
+fn stage_of(
+    clip: &Item,
+) -> Option<(
+    &'static concat_effects::Manifest,
+    &'static concat_effects::manifest::Stage,
+    &Effect,
+)> {
+    if !matches!(clip.content, Content::Layer) {
+        return None;
+    }
+    let link = *doc_view::chain(&clip.effects).first()?;
+    let package = Catalogue::builtin()
+        .packages()
+        .find(|package| package.answers_to(&link.package))?;
+    let stage = package.manifest.stage.as_ref()?;
+    Some((&package.manifest, stage, link))
+}
+
+/// What a stage layer's number knobs are at `at`: their keys there, else
+/// their own values, else the package's defaults.
+fn stage_values(
+    manifest: &concat_effects::Manifest,
+    link: &Effect,
+    at: Tick,
+) -> std::collections::BTreeMap<String, f64> {
+    manifest
+        .params
+        .iter()
+        .filter(|param| !param.kind.is_compound())
+        .map(|param| {
+            (
+                param.key.clone(),
+                doc_view::param_at(link, &param.key, at, param.default),
+            )
+        })
+        .collect()
+}
+
+/// Writes one of a stage layer's knobs as a drag means it: its value while
+/// it has no keys, the key at `at` once it rides.
+fn write_knob(link: &mut Effect, key: &str, value: f64, at: Tick) {
+    if doc_view::param_keyed(link, key) {
+        let ease = doc_view::ease_before(doc_view::param_keys(link, key), at);
+        doc_view::set_param_key(link, key, at, value, ease);
+    } else {
+        doc_view::set_param(link, key, value);
+    }
+}
+
 impl Studio {
+    /// Where a stage layer's drawing sits at the playhead, by its package's
+    /// `[stage]` bounds; the whole frame when they give none.
+    fn layer_footprint(&self, clip: &Item) -> Option<Footprint> {
+        let (manifest, stage, link) = stage_of(clip)?;
+        let (width, height) = self.output_size();
+        let aspect = f64::from(width.max(1)) / f64::from(height.max(1));
+        let values = stage_values(manifest, link, at_playhead(clip, self.playhead));
+        let [cx, cy, w, h] = stage
+            .bounds_at(&values, aspect)
+            .unwrap_or([0.5, 0.5, 1.0, 1.0]);
+        Some(Footprint {
+            cx,
+            cy,
+            w: w.max(0.0),
+            h: h.max(0.0),
+            rotation: 0.0,
+        })
+    }
+
+    /// What a press on a stage layer arms: its two knobs as they stand.
+    fn stage_knobs(&self, clip: &Item) -> Option<StageKnobs> {
+        let (manifest, stage, link) = stage_of(clip)?;
+        let values = stage_values(manifest, link, at_playhead(clip, self.playhead));
+        let range = |key: &str| {
+            manifest
+                .param(key)
+                .map_or((-1e9, 1e9), |param| (param.min, param.max))
+        };
+        Some(StageKnobs {
+            across: stage.across.clone(),
+            up: stage.up.clone(),
+            across_at: values.get(&stage.across).copied().unwrap_or(0.0),
+            up_at: values.get(&stage.up).copied().unwrap_or(0.0),
+            across_range: range(&stage.across),
+            up_range: range(&stage.up),
+        })
+    }
+
     // ── the stage ──
     //
     // The monitor as a place to edit, not only to look: the pictures under
@@ -33,6 +123,10 @@ impl Studio {
     /// Where `clip` lands in the output frame. The compositor's own rule —
     /// contain-fitted, then the transform — restated in fractions.
     pub fn footprint(&self, clip: &Item) -> Footprint {
+        // A layer that places what it draws is where its knobs put it.
+        if let Some(footprint) = self.layer_footprint(clip) {
+            return footprint;
+        }
         let (width, height) = self.output_size();
         let (width, height) = (f64::from(width.max(1)), f64::from(height.max(1)));
         let kind = self.kind(clip);
@@ -155,7 +249,7 @@ impl Studio {
         doc_view::items(doc)
             .into_iter()
             .filter(|(_, clip)| {
-                self.kind(clip).is_visual()
+                (self.kind(clip).is_visual() || stage_of(clip).is_some())
                     && doc_view::lane(doc, clip.lane).is_some_and(|lane| lane.visible)
                     && clip.start <= playhead
                     && playhead < doc_view::end(clip)
@@ -180,6 +274,7 @@ impl Studio {
                     h: footprint.h as f32,
                     rotation: footprint.rotation as f32,
                     scale: clip.picture.scale.value as f32,
+                    moves_only: stage_of(clip).is_some(),
                     mask: -1,
                     ..Default::default()
                 };
@@ -299,10 +394,22 @@ impl Studio {
                 // A keyed clip is dragged from where its ride has it at
                 // the playhead, not from a constant nothing shows.
                 let at = at_playhead(clip, playhead);
+                if let Some(knobs) = self.stage_knobs(clip) {
+                    // A stage layer's box stands in for an offset, so the
+                    // snapping reads it the way it reads a picture's.
+                    let footprint = self.footprint(clip);
+                    return StageOrigin {
+                        clip: shown,
+                        offset_x: footprint.cx - 0.5,
+                        offset_y: footprint.cy - 0.5,
+                        knobs: Some(knobs),
+                    };
+                }
                 StageOrigin {
                     clip: shown,
                     offset_x: shown_at(clip, KeyProperty::OffsetX, at),
                     offset_y: shown_at(clip, KeyProperty::OffsetY, at),
+                    knobs: None,
                 }
             })
             .collect();
@@ -357,7 +464,8 @@ impl Studio {
         let Some(clip) = self.clip(id).cloned() else {
             return;
         };
-        if self.lane_locked(clip.lane) {
+        // A stage layer is only moved; its box has no grips.
+        if self.lane_locked(clip.lane) || stage_of(&clip).is_some() {
             return;
         }
         let kind = self.kind(&clip);
@@ -542,6 +650,25 @@ impl Studio {
                     }
                 }
                 for origin in origins {
+                    if let Some(knobs) = &origin.knobs {
+                        // Percent of the frame, as the pointer travelled:
+                        // right raises `across`, up raises `up`.
+                        let round = |value: f64| (value * 10.0).round() / 10.0;
+                        let across = round(knobs.across_at + dx * 100.0)
+                            .clamp(knobs.across_range.0, knobs.across_range.1);
+                        let up = round(knobs.up_at - dy * 100.0)
+                            .clamp(knobs.up_range.0, knobs.up_range.1);
+                        self.echo_edit(&origin.clip, |clip| {
+                            let at = at_playhead(clip, playhead);
+                            if let Some(link) =
+                                clip.effects.iter_mut().find_map(model::Entry::known_mut)
+                            {
+                                write_knob(link, &knobs.across, across, at);
+                                write_knob(link, &knobs.up, up, at);
+                            }
+                        });
+                        continue;
+                    }
                     let (x, y) = (
                         (origin.offset_x + dx).clamp(-1.0, 1.0),
                         (origin.offset_y + dy).clamp(-1.0, 1.0),
@@ -873,6 +1000,16 @@ impl Studio {
                     item,
                     patch: ItemPatch {
                         masks: Some(doc_view::masks_owned(&after.masks)),
+                        ..Default::default()
+                    },
+                });
+            }
+            // A stage layer's knobs, from a drag on the monitor.
+            if after.effects != before.effects {
+                commands.push(Command::UpdateClip {
+                    item,
+                    patch: ItemPatch {
+                        effects: Some(doc_view::chain_owned(&after.effects)),
                         ..Default::default()
                     },
                 });

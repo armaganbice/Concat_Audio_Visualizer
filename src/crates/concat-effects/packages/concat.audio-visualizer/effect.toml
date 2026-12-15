@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Armagan Bice
+
+format = 2
+
+[effect]
+id = "concat.audio-visualizer"
+name = "Audio Visualizer"
+kind = "effect"
+category = "Stylize"
+shelves = ["Flash"]
+order = 6
+intensity = "opacity"
+description = "Spectrum bars over the picture - a row along the bottom, mirrored up and down, a meter's blocks, a wave, or a ring round the middle - jumping on every beat of a tempo. Put the clip where the first beat lands."
+
+# Shaders are given no sound, so the bars dance to a tempo: every beat
+# kicks the low bands up, and each band wanders between beats.
+
+[[param]]
+key = "style"
+label = "Style"
+type = "enum"
+values = [0, 1, 2, 3, 4]
+labels = ["Bars", "Radial", "Double", "Blocks", "Wave"]
+default = 0
+min = 0
+max = 4
+
+[[param]]
+key = "bars"
+label = "Bars"
+type = "int"
+min = 16
+max = 96
+step = 1
+default = 48
+
+[[param]]
+key = "bpm"
+label = "Tempo"
+unit = "BPM"
+min = 40
+max = 240
+step = 1
+default = 120
+
+[[param]]
+key = "height"
+label = "Height"
+unit = "%"
+min = 10
+max = 100
+step = 1
+default = 60
+
+# Where the bars sit and how much of the frame they take: the row's width,
+# or the ring's size, where 80 % is the ring as drawn by default; then the
+# whole of it moved across and up, as a share of the frame, from where the
+# style puts it - the row along the bottom, the ring in the middle.
+[[param]]
+key = "width"
+label = "Width"
+unit = "%"
+min = 10
+max = 100
+step = 1
+default = 80
+
+[[param]]
+key = "across"
+label = "Move Across"
+unit = "%"
+min = -50
+max = 50
+step = 1
+default = 0
+
+[[param]]
+key = "up"
+label = "Move Up"
+unit = "%"
+min = -50
+max = 50
+step = 1
+default = 0
+
+[[param]]
+key = "opacity"
+label = "Opacity"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 92
+
+# The two ends of the bars' gradient: gold in the lows, turquoise in the
+# highs.
+[[param]]
+key = "low"
+label = "Low Color"
+type = "color"
+min = 0
+max = 4294967295
+default = 4122493695
+
+[[param]]
+key = "high"
+label = "High Color"
+type = "color"
+min = 0
+max = 4294967295
+default = 785694719
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+[card]
+moment = 0.02
+
+# A drag on the monitor moves the meter: across to the right, up towards the
+# top. The box is the tallest the bars or the ring can reach.
+[stage]
+across = "across"
+up = "up"
+bounds = [
+    "50 + across",
+    "if(style == 1, 50 - up, 88 - up - 22.5 * height / 100)",
+    "if(style == 1, 2 * (14 + 26 * height / 100) * width / 80 / aspect, width)",
+    "if(style == 1, 2 * (14 + 26 * height / 100) * width / 80, 45 * height / 100)",
+]

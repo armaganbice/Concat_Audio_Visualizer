@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Armagan Bice
+
+# Pinned from the GPU's own rendering of one flat colour, eight pixels a
+# side, at the clip's first instant. A probe reads the middle pixel, which
+# no bar reaches where the style puts them: the row stands below it at any
+# height, and the ring leaves a clear middle - and at the most the ring is
+# moved off to a corner. Moved up far enough, a row crosses it; and on so few
+# pixels the wave's glow reaches it from a corner.
+
+[[probe]]
+name = "default"
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.18, 0.18, 0.18, 1]
+
+[[probe]]
+name = "least"
+at = "min"
+input = [0.8, 0.5, 0.3, 1]
+expect = [0.8, 0.5, 0.3, 1]
+
+[[probe]]
+name = "most, the ring moved to a corner"
+at = "max"
+params = { style = 1 }
+input = [0.05, 0.15, 0.4, 1]
+expect = [0.05, 0.15, 0.4, 1]
+
+[[probe]]
+name = "the row at its tallest, moved off the frame"
+at = "max"
+params = { style = 0 }
+input = [0.3, 0.2, 0.12, 1]
+expect = [0.3, 0.2, 0.12, 1]
+
+[[probe]]
+name = "the row moved up over the middle"
+params = { up = 30, height = 100 }
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.184204, 0.237915, 0.189331, 1]
+
+[[probe]]
+name = "the wave at its most, moved up to a corner, its glow reaching the middle"
+at = "max"
+input = [0.4, 0.3, 0.1, 1]
+expect = [0.505859, 0.414551, 0.207764, 1]
+
+[[probe]]
+name = "double, moved up over the middle"
+params = { style = 2, up = 20, height = 100 }
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.18335, 0.22522, 0.187378, 1]
+
+[[probe]]
+name = "blocks, the first one lit over the middle"
+params = { style = 3, up = 30, height = 100 }
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.219482, 0.198853, 0.162231, 1]
+
+[[probe]]
+name = "the wave moved up over the middle"
+params = { style = 4, up = 20, height = 100 }
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.25293, 0.506836, 0.191895, 1]

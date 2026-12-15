@@ -697,6 +697,21 @@ pub struct StageOrigin {
     pub clip: String,
     pub offset_x: f64,
     pub offset_y: f64,
+    /// For an effect layer whose package draws something it places
+    /// itself, the knobs a drag moves instead of the clip's offset.
+    pub knobs: Option<StageKnobs>,
+}
+
+/// The two knobs of a layer's first effect that a drag on the monitor
+/// moves, as they stood when the press landed, with the ranges they are
+/// held to; see `concat_effects::manifest::Stage`.
+pub struct StageKnobs {
+    pub across: String,
+    pub up: String,
+    pub across_at: f64,
+    pub up_at: f64,
+    pub across_range: (f64, f64),
+    pub up_range: (f64, f64),
 }
 
 /// A picture's footprint in the output frame, in fractions of it: where the
