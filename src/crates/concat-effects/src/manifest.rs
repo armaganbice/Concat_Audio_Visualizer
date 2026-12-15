@@ -901,7 +901,10 @@ impl Manifest {
             }
         }
         for (at, pick) in [
-            ("default", (|param: &Param| param.default) as fn(&Param) -> f64),
+            (
+                "default",
+                (|param: &Param| param.default) as fn(&Param) -> f64,
+            ),
             ("minimum", |param: &Param| param.min),
             ("maximum", |param: &Param| param.max),
         ] {
@@ -1105,8 +1108,9 @@ mod tests {
                  [[param]]\n        key = \"up\"\n        label = \"Up\"\n        \
                  min = -50\n        max = 50\n        default = 0\n\n        [[param]]",
             );
-        let with =
-            |stage: &str| format!("format = {FORMAT}\n{shader}\n        [stage]\n        {stage}\n");
+        let with = |stage: &str| {
+            format!("format = {FORMAT}\n{shader}\n        [stage]\n        {stage}\n")
+        };
         let manifest = Manifest::parse(&with(
             "across = \"across\"\n        up = \"up\"\n        \
              bounds = [\"50 + across\", \"50 - up\", \"radius * 2 / aspect\", \"radius * 2\"]",
@@ -1121,14 +1125,21 @@ mod tests {
         for (got, want) in bounds.iter().zip([0.6, 0.3, 0.1, 0.2]) {
             assert!((got - want).abs() < 1e-9, "{bounds:?}");
         }
-        rejects(&with("across = \"left\"\n        up = \"up\""), "not a knob");
+        rejects(
+            &with("across = \"left\"\n        up = \"up\""),
+            "not a knob",
+        );
         rejects(&with("across = \"up\"\n        up = \"up\""), "same knob");
         rejects(
-            &with("across = \"across\"\n        up = \"up\"\n        bounds = [\"x\", \"0\", \"1\", \"1\"]"),
+            &with(
+                "across = \"across\"\n        up = \"up\"\n        bounds = [\"x\", \"0\", \"1\", \"1\"]",
+            ),
             "neither a knob",
         );
         rejects(
-            &format!("{GOOD}\n        [stage]\n        across = \"radius\"\n        up = \"radius\"\n"),
+            &format!(
+                "{GOOD}\n        [stage]\n        across = \"radius\"\n        up = \"radius\"\n"
+            ),
             "drawn by a shader",
         );
     }
