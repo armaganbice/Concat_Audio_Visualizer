@@ -69,6 +69,24 @@ pub struct Manifest {
     /// [`Stage`].
     #[serde(default)]
     pub stage: Option<Stage>,
+    /// The knob the timeline's sound is written into; see [`Sound`].
+    #[serde(default)]
+    pub sound: Option<Sound>,
+}
+
+/// A `[sound]` table: the knob of an effect that moves with the sound. A
+/// shader hears nothing, so the window listens for it: asked to on a layer
+/// of the package, it reads how loud the sound under the layer is - every
+/// clip that is heard there, through its trims, speed and volume - and
+/// writes it into `level` as keys, `0` for silence and `100` for the
+/// loudest the layer hears, and the shader reads the knob as it reads any
+/// other.
+#[derive(Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Sound {
+    /// The knob the loudness is written into: a float that can carry keys,
+    /// running from 0 to 100.
+    pub level: String,
 }
 
 /// A `[stage]` table: the knobs a drag on the monitor moves, for an effect
@@ -686,6 +704,9 @@ impl Manifest {
         if let Some(stage) = &self.stage {
             self.validate_stage(stage)?;
         }
+        if let Some(sound) = &self.sound {
+            self.validate_sound(sound)?;
+        }
         if let Some(intensity) = &self.effect.intensity
             && !self.params.iter().any(|param| &param.key == intensity)
         {
@@ -854,6 +875,32 @@ impl Manifest {
             if card.screen_rgb().is_none() {
                 return Err(self.invalid("[card] screen is not a `#rrggbb` colour"));
             }
+        }
+        Ok(())
+    }
+
+    /// A `[sound]` table is for an effect that draws the picture, and names
+    /// a float knob that can carry keys and holds 0 to 100.
+    fn validate_sound(&self, sound: &Sound) -> Result<(), Error> {
+        if self.effect.kind != Kind::Effect || self.wgsl.is_none() {
+            return Err(self.invalid("[sound] is for an effect drawn by a shader"));
+        }
+        let key = &sound.level;
+        let Some(param) = self.param(key) else {
+            return Err(self.invalid(format!(
+                "[sound] level = {key:?} is not a knob of this package"
+            )));
+        };
+        if param.kind != ParamType::Float || !param.animate {
+            return Err(self.invalid(format!(
+                "[sound] level = {key:?} must be a float knob with `animate = true`"
+            )));
+        }
+        if param.min > 0.0 || param.max < 100.0 {
+            return Err(self.invalid(format!(
+                "[sound] level = {key:?} must hold 0 to 100, not {}..{}",
+                param.min, param.max
+            )));
         }
         Ok(())
     }
@@ -1140,6 +1187,38 @@ mod tests {
             &format!(
                 "{GOOD}\n        [stage]\n        across = \"radius\"\n        up = \"radius\"\n"
             ),
+            "drawn by a shader",
+        );
+    }
+
+    /// A sound table names a float knob of a shader effect that can carry
+    /// keys and holds 0 to 100.
+    #[test]
+    fn a_sound_table_names_a_keyable_level() {
+        let shader = GOOD
+            .replace(
+                "[ffmpeg]\n        chain = \"gblur=sigma={fixed(radius, 1)}\"",
+                "[wgsl]\n        entry = \"effect.wgsl\"",
+            )
+            .replace(
+                "[[param]]",
+                "[[param]]\n        key = \"level\"\n        label = \"Level\"\n        \
+                 min = 0\n        max = 100\n        default = 50\n        animate = true\n\n        \
+                 [[param]]",
+            );
+        let with = |sound: &str| {
+            format!("format = {FORMAT}\n{shader}\n        [sound]\n        {sound}\n")
+        };
+        let manifest = Manifest::parse(&with("level = \"level\"")).expect("parses");
+        assert_eq!(manifest.sound.expect("a sound").level, "level");
+        rejects(&with("level = \"loud\""), "not a knob");
+        rejects(&with("level = \"radius\""), "animate = true");
+        rejects(
+            &with("level = \"level\"").replace("max = 100", "max = 60"),
+            "0 to 100",
+        );
+        rejects(
+            &format!("{GOOD}\n        [sound]\n        level = \"radius\"\n"),
             "drawn by a shader",
         );
     }

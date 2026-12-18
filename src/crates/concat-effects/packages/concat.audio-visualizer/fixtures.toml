@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Armagan Bice
 
 # Pinned from the GPU's own rendering of one flat colour, eight pixels a
-# side, at the clip's first instant. A probe reads the middle pixel, which
+# side, at the clip's first instant, the sound at its default level. A probe reads the middle pixel, which
 # no bar reaches where the style puts them: the row stands below it at any
 # height, and the ring leaves a clear middle - and at the most the ring is
 # moved off to a corner. Moved up far enough, a row crosses it; and on so few
@@ -43,13 +43,13 @@ expect = [0.184204, 0.237915, 0.189331, 1]
 name = "the wave at its most, moved up to a corner, its glow reaching the middle"
 at = "max"
 input = [0.4, 0.3, 0.1, 1]
-expect = [0.505859, 0.414551, 0.207764, 1]
+expect = [0.504395, 0.413086, 0.206299, 1]
 
 [[probe]]
 name = "double, moved up over the middle"
 params = { style = 2, up = 20, height = 100 }
 input = [0.18, 0.18, 0.18, 1]
-expect = [0.18335, 0.22522, 0.187378, 1]
+expect = [0.182495, 0.213379, 0.185547, 1]
 
 [[probe]]
 name = "blocks, the first one lit over the middle"
@@ -62,3 +62,9 @@ name = "the wave moved up over the middle"
 params = { style = 4, up = 20, height = 100 }
 input = [0.18, 0.18, 0.18, 1]
 expect = [0.25293, 0.506836, 0.191895, 1]
+
+[[probe]]
+name = "silent, the row moved up over the middle: only the bars' floor, softened, touches it"
+params = { level = 0, up = 30, height = 100 }
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.181885, 0.204956, 0.184204, 1]

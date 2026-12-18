@@ -11,10 +11,11 @@ category = "Stylize"
 shelves = ["Flash"]
 order = 6
 intensity = "opacity"
-description = "Spectrum bars over the picture - a row along the bottom, mirrored up and down, a meter's blocks, a wave, or a ring round the middle - jumping on every beat of a tempo. Put the clip where the first beat lands."
+description = "Spectrum bars over the picture - a row along the bottom, mirrored up and down, a meter's blocks, waves, or a ring round the middle - that move with the sound. Right-click the layer and choose Follow the Sound."
 
-# Shaders are given no sound, so the bars dance to a tempo: every beat
-# kicks the low bands up, and each band wanders between beats.
+# Shaders are given no sound, so the window listens for them: Follow the
+# Sound on the layer's menu writes how loud the sound under it is into
+# `level` as keys (see [sound] below), and the bars stand as tall as it.
 
 [[param]]
 key = "style"
@@ -36,13 +37,14 @@ step = 1
 default = 48
 
 [[param]]
-key = "bpm"
-label = "Tempo"
-unit = "BPM"
-min = 40
-max = 240
+key = "level"
+label = "Sound Level"
+unit = "%"
+min = 0
+max = 100
 step = 1
-default = 120
+default = 70
+animate = true
 
 [[param]]
 key = "height"
@@ -116,7 +118,11 @@ entry = "effect.wgsl"
 space = "display"
 
 [card]
-moment = 0.02
+moment = 0.6
+
+# The knob Follow the Sound writes the loudness into.
+[sound]
+level = "level"
 
 # A drag on the monitor moves the meter: across to the right, up towards the
 # top. The box is the tallest the bars or the ring can reach.

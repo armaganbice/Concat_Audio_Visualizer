@@ -3,17 +3,17 @@
 
 // Audio Visualizer: spectrum bars drawn over the picture - in a row standing
 // on a line near the bottom, mirrored up and down, as a meter's lit blocks,
-// as swinging wave lines, or in a ring round the middle. A
-// shader hears no sound, so the bars keep a tempo instead: every beat from
-// the start of the clip kicks the low bands up and lets them fall back,
-// and every band wanders on its own between beats. Worked in the display
+// as swinging wave lines, or in a ring round the middle - as tall as the
+// sound is loud. A shader hears no sound, so the window listens for it and
+// writes the loudness into `level` as keys; see `[sound]` in effect.toml.
+// Worked in the display
 // encoding, where the two swatches were picked; edges are softened over a
 // pixel so the bars stay clean at any size.
 
 struct Params {
     style: f32,
     bars: f32,
-    bpm: f32,
+    level: f32,
     height: f32,
     width: f32,
     across: f32,
@@ -25,34 +25,33 @@ struct Params {
 
 const TAU: f32 = 6.28318531;
 
-// How tall band `band` of `n` stands now, 0..1.
+// How tall band `band` of `n` stands now, 0..1. The sound sets how tall:
+// `level` is how loud it is - written as keys by Follow the Sound - and the
+// lows take more of it than the highs, as music's spectrum does. A shader
+// hears no frequencies, so each band wanders on its own about that, six
+// new heights a second eased from one to the next, and stands still in
+// silence.
 fn level(band: f32, n: f32) -> f32 {
-    let beat = 60.0 / clamp(params.bpm, 40.0, 240.0);
+    let loud = clamp(params.level, 0.0, 100.0) / 100.0;
     let t = max(frame.clip_time, 0.0);
-    // A hit on every beat, falling away over it.
-    let since = fract(t / beat);
-    let hit = (1.0 - since) * (1.0 - since);
-    // Four new heights a beat for every band, eased from one to the next.
-    let steps = t / beat * 4.0;
+    let steps = t * 6.0;
     let k = floor(steps);
     let f = smoothstep(0.0, 1.0, fract(steps));
     let wander = mix(hash(vec2<f32>(band, k), 3.0), hash(vec2<f32>(band, k + 1.0), 3.0), f);
-    // The lows stand taller than the highs, as music's spectrum does, and
-    // take the kick.
     let x = band / max(n - 1.0, 1.0);
-    let tilt = mix(1.0, 0.45, x);
-    let kick = (1.0 - smoothstep(0.0, 0.35, x)) * hit;
-    return clamp((0.25 + 0.55 * wander) * tilt * (0.6 + 0.4 * hit) + 0.35 * kick, 0.04, 1.0);
+    // The lows rise first: a quiet passage moves them and leaves the
+    // highs low, a loud one lifts the whole row.
+    let drive = mix(pow(loud, 0.6), loud * loud, x);
+    let tilt = mix(1.0, 0.6, x);
+    return clamp(drive * tilt * (0.45 + 0.55 * wander), 0.03, 1.0);
 }
-
 // Where wave line `line` (0..2) stands at `x` (0..1 across the row), as a
 // share of half the strip, -1..1.
 fn swing(line: f32, x: f32, n: f32) -> f32 {
     let t = max(frame.clip_time, 0.0);
-    let tempo = clamp(params.bpm, 40.0, 240.0) / 120.0;
     let band = floor(line * (n - 1.0) / 3.0);
     let cycles = 1.5 + line * 1.25;
-    let speed = (0.45 + line * 0.35) * tempo;
+    let speed = 0.45 + line * 0.35;
     let pinch = sin(3.14159265 * clamp(x, 0.0, 1.0));
     return level(band, n) * pinch * pinch * sin(TAU * (cycles * x - speed * t) + line * 2.1);
 }
