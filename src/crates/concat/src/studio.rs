@@ -89,6 +89,7 @@ mod publish;
 mod speech;
 #[cfg(test)]
 mod speed_curve_tests;
+mod sound;
 mod stage;
 mod text;
 mod toast;

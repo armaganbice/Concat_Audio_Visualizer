@@ -2372,6 +2372,18 @@ impl Studio {
             ));
             rows.push(rule());
         }
+        // A layer whose effect moves with the sound: what it hears, laid on
+        // its knob as keys.
+        if self.follows_sound(clip) {
+            rows.push(action(
+                "follow-sound",
+                t("studio.followSound"),
+                Glyph::Waveform,
+                "",
+                !locked,
+            ));
+            rows.push(rule());
+        }
         let audible = kind != Kind::Image;
         rows.push(check(
             "mute",
