@@ -217,6 +217,8 @@ impl Studio {
                 self.inspector_jump = (self.inspector_jump.0 + 1, "Video", "Enhance");
             }
             "export-audio" => self.export_clip_audio(id),
+            // The sound under a layer that moves with it, laid on its knob.
+            "follow-sound" => self.follow_sound(id),
             // One of the two ways, or back to the recording when that way
             // is the one already on; on the selection when the clip is in
             // it, else on the clip alone.

@@ -65,6 +65,84 @@ pub struct Manifest {
     /// become this one's; see [`Replaces`].
     #[serde(default, rename = "replaces")]
     pub replaces: Vec<Replaces>,
+    /// How a drag on the monitor moves what the package draws; see
+    /// [`Stage`].
+    #[serde(default)]
+    pub stage: Option<Stage>,
+    /// The knob the timeline's sound is written into; see [`Sound`].
+    #[serde(default)]
+    pub sound: Option<Sound>,
+}
+
+/// A `[sound]` table: the knob of an effect that moves with the sound. A
+/// shader hears nothing, so the window listens for it: asked to on a layer
+/// of the package, it reads how loud the sound under the layer is - every
+/// clip that is heard there, through its trims, speed and volume - and
+/// writes it into `level` as keys, `0` for silence and `100` for the
+/// loudest the layer hears, and the shader reads the knob as it reads any
+/// other.
+#[derive(Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Sound {
+    /// The knob the loudness is written into: a float that can carry keys,
+    /// running from 0 to 100.
+    pub level: String,
+}
+
+/// A `[stage]` table: the knobs a drag on the monitor moves, for an effect
+/// that draws something of its own in a place it chooses - a meter, a
+/// badge - rather than treating the whole picture. Selected on its own, a
+/// layer of the package is moved by dragging anywhere on the monitor, each
+/// knob by as much as the pointer travels, in percent of the frame: `across`
+/// to the right, `up` towards the top.
+///
+/// `bounds` is where the drawing sits, for the box the monitor outlines
+/// round it: its centre across and down, its width and its height, each an
+/// expression over the knobs in percent of the frame's width (across) or
+/// height (down), with `aspect` the frame's width over its height. Absent,
+/// the box is the whole frame.
+#[derive(Deserialize, Clone, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Stage {
+    /// The knob a drag to the right raises.
+    pub across: String,
+    /// The knob a drag towards the top raises.
+    pub up: String,
+    /// The drawing's box: centre across, centre down, width, height.
+    #[serde(default)]
+    pub bounds: Option<[String; 4]>,
+}
+
+impl Stage {
+    /// The drawing's box at these knob values in a frame of `aspect`, as
+    /// fractions of the frame: centre across, centre down, width, height.
+    /// None when the table gives no box, or an expression comes to
+    /// something that is not a number.
+    pub fn bounds_at(
+        &self,
+        values: &std::collections::BTreeMap<String, f64>,
+        aspect: f64,
+    ) -> Option<[f64; 4]> {
+        use crate::expr::{Expr, Value};
+        let mut env: std::collections::BTreeMap<String, Value> = values
+            .iter()
+            .map(|(key, value)| (key.clone(), Value::Float(*value)))
+            .collect();
+        env.insert("aspect".to_owned(), Value::Float(aspect));
+        let mut out = [0.0; 4];
+        for (slot, text) in out.iter_mut().zip(self.bounds.as_ref()?) {
+            let number = match Expr::parse(text).ok()?.eval(&env).ok()? {
+                Value::Int(whole) => whole as f64,
+                Value::Float(real) => real,
+                Value::Text(_) => return None,
+            };
+            if !number.is_finite() {
+                return None;
+            }
+            *slot = number / 100.0;
+        }
+        Some(out)
+    }
 }
 
 /// A `[[replaces]]` table: a retired package this one stands in for. A
@@ -623,6 +701,12 @@ impl Manifest {
         if let Some(card) = &self.card {
             self.validate_card(card)?;
         }
+        if let Some(stage) = &self.stage {
+            self.validate_stage(stage)?;
+        }
+        if let Some(sound) = &self.sound {
+            self.validate_sound(sound)?;
+        }
         if let Some(intensity) = &self.effect.intensity
             && !self.params.iter().any(|param| &param.key == intensity)
         {
@@ -795,6 +879,97 @@ impl Manifest {
         Ok(())
     }
 
+    /// A `[sound]` table is for an effect that draws the picture, and names
+    /// a float knob that can carry keys and holds 0 to 100.
+    fn validate_sound(&self, sound: &Sound) -> Result<(), Error> {
+        if self.effect.kind != Kind::Effect || self.wgsl.is_none() {
+            return Err(self.invalid("[sound] is for an effect drawn by a shader"));
+        }
+        let key = &sound.level;
+        let Some(param) = self.param(key) else {
+            return Err(self.invalid(format!(
+                "[sound] level = {key:?} is not a knob of this package"
+            )));
+        };
+        if param.kind != ParamType::Float || !param.animate {
+            return Err(self.invalid(format!(
+                "[sound] level = {key:?} must be a float knob with `animate = true`"
+            )));
+        }
+        if param.min > 0.0 || param.max < 100.0 {
+            return Err(self.invalid(format!(
+                "[sound] level = {key:?} must hold 0 to 100, not {}..{}",
+                param.min, param.max
+            )));
+        }
+        Ok(())
+    }
+
+    /// A `[stage]` table is for an effect that draws the picture; it moves
+    /// two of the package's number knobs, and its box comes to a number at
+    /// every knob's default, minimum and maximum.
+    fn validate_stage(&self, stage: &Stage) -> Result<(), Error> {
+        if self.effect.kind != Kind::Effect || self.wgsl.is_none() {
+            return Err(self.invalid("[stage] is for an effect drawn by a shader"));
+        }
+        for (role, key) in [("across", &stage.across), ("up", &stage.up)] {
+            match self.param(key) {
+                Some(param) if matches!(param.kind, ParamType::Float | ParamType::Int) => {}
+                Some(_) => {
+                    return Err(self.invalid(format!(
+                        "[stage] {role} = {key:?} must be a number knob, a float or an int"
+                    )));
+                }
+                None => {
+                    return Err(self.invalid(format!(
+                        "[stage] {role} = {key:?} is not a knob of this package"
+                    )));
+                }
+            }
+        }
+        if stage.across == stage.up {
+            return Err(self.invalid("[stage] across and up are the same knob"));
+        }
+        let Some(bounds) = &stage.bounds else {
+            return Ok(());
+        };
+        for text in bounds {
+            let expr = crate::expr::Expr::parse(text)
+                .map_err(|error| self.invalid(format!("[stage] bounds {text:?}: {}", error.0)))?;
+            let mut names = Vec::new();
+            expr.names(&mut names);
+            if let Some(name) = names
+                .iter()
+                .find(|name| name.as_str() != "aspect" && self.param(name).is_none())
+            {
+                return Err(self.invalid(format!(
+                    "[stage] bounds {text:?} reads `{name}`, which is neither a knob nor `aspect`"
+                )));
+            }
+        }
+        for (at, pick) in [
+            (
+                "default",
+                (|param: &Param| param.default) as fn(&Param) -> f64,
+            ),
+            ("minimum", |param: &Param| param.min),
+            ("maximum", |param: &Param| param.max),
+        ] {
+            let values = self
+                .params
+                .iter()
+                .filter(|param| !param.kind.is_compound())
+                .map(|param| (param.key.clone(), pick(param)))
+                .collect();
+            if stage.bounds_at(&values, 16.0 / 9.0).is_none() {
+                return Err(self.invalid(format!(
+                    "[stage] bounds do not come to numbers at every knob's {at}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// The declared parameter with this key.
     pub fn param(&self, key: &str) -> Option<&Param> {
         self.params.iter().find(|param| param.key == key)
@@ -961,6 +1136,90 @@ mod tests {
         rejects(
             &format!("{sound}\n        [card]\n        moment = 1\n"),
             "draws the picture",
+        );
+    }
+
+    /// A stage table names two number knobs of a shader effect, and its box
+    /// comes to numbers over the knobs and the frame's aspect.
+    #[test]
+    fn a_stage_table_moves_two_number_knobs() {
+        let shader = GOOD
+            .replace(
+                "[ffmpeg]\n        chain = \"gblur=sigma={fixed(radius, 1)}\"",
+                "[wgsl]\n        entry = \"effect.wgsl\"",
+            )
+            .replace(
+                "[[param]]",
+                "[[param]]\n        key = \"across\"\n        label = \"Across\"\n        \
+                 min = -50\n        max = 50\n        default = 0\n\n        \
+                 [[param]]\n        key = \"up\"\n        label = \"Up\"\n        \
+                 min = -50\n        max = 50\n        default = 0\n\n        [[param]]",
+            );
+        let with = |stage: &str| {
+            format!("format = {FORMAT}\n{shader}\n        [stage]\n        {stage}\n")
+        };
+        let manifest = Manifest::parse(&with(
+            "across = \"across\"\n        up = \"up\"\n        \
+             bounds = [\"50 + across\", \"50 - up\", \"radius * 2 / aspect\", \"radius * 2\"]",
+        ))
+        .expect("parses");
+        let stage = manifest.stage.expect("a stage");
+        let values = [("across", 10.0), ("up", 20.0), ("radius", 10.0)]
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect();
+        let bounds = stage.bounds_at(&values, 2.0).expect("numbers");
+        for (got, want) in bounds.iter().zip([0.6, 0.3, 0.1, 0.2]) {
+            assert!((got - want).abs() < 1e-9, "{bounds:?}");
+        }
+        rejects(
+            &with("across = \"left\"\n        up = \"up\""),
+            "not a knob",
+        );
+        rejects(&with("across = \"up\"\n        up = \"up\""), "same knob");
+        rejects(
+            &with(
+                "across = \"across\"\n        up = \"up\"\n        bounds = [\"x\", \"0\", \"1\", \"1\"]",
+            ),
+            "neither a knob",
+        );
+        rejects(
+            &format!(
+                "{GOOD}\n        [stage]\n        across = \"radius\"\n        up = \"radius\"\n"
+            ),
+            "drawn by a shader",
+        );
+    }
+
+    /// A sound table names a float knob of a shader effect that can carry
+    /// keys and holds 0 to 100.
+    #[test]
+    fn a_sound_table_names_a_keyable_level() {
+        let shader = GOOD
+            .replace(
+                "[ffmpeg]\n        chain = \"gblur=sigma={fixed(radius, 1)}\"",
+                "[wgsl]\n        entry = \"effect.wgsl\"",
+            )
+            .replace(
+                "[[param]]",
+                "[[param]]\n        key = \"level\"\n        label = \"Level\"\n        \
+                 min = 0\n        max = 100\n        default = 50\n        animate = true\n\n        \
+                 [[param]]",
+            );
+        let with = |sound: &str| {
+            format!("format = {FORMAT}\n{shader}\n        [sound]\n        {sound}\n")
+        };
+        let manifest = Manifest::parse(&with("level = \"level\"")).expect("parses");
+        assert_eq!(manifest.sound.expect("a sound").level, "level");
+        rejects(&with("level = \"loud\""), "not a knob");
+        rejects(&with("level = \"radius\""), "animate = true");
+        rejects(
+            &with("level = \"level\"").replace("max = 100", "max = 60"),
+            "0 to 100",
+        );
+        rejects(
+            &format!("{GOOD}\n        [sound]\n        level = \"radius\"\n"),
+            "drawn by a shader",
         );
     }
 

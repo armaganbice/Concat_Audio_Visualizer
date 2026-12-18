@@ -341,7 +341,7 @@ component StageItem inherits Rectangle {
     }
 
     // The stem the rotation handle hangs off, from the top edge's midpoint.
-    Rectangle {
+    if !root.item.moves-only: Rectangle {
         x: root.px(0px, -root.bh / 2 - root.stem / 2) - self.width / 2;
         y: root.py(0px, -root.bh / 2 - root.stem / 2) - self.height / 2;
         width: 1.5px;
@@ -351,7 +351,7 @@ component StageItem inherits Rectangle {
     }
 
     // The readout, clear of the box on whichever side is down.
-    Rectangle {
+    if !root.item.moves-only: Rectangle {
         x: root.cx - self.width / 2;
         y: root.cy + root.below + 8px;
         width: readout.preferred-width + 12px;
@@ -372,7 +372,7 @@ component StageItem inherits Rectangle {
     }
 
     // The corners, clockwise from top-left, as Rust numbers them.
-    Grip {
+    if !root.item.moves-only: Grip {
         at-x: root.px(-root.bw / 2, -root.bh / 2);
         at-y: root.py(-root.bw / 2, -root.bh / 2);
         stage-w: root.width; stage-h: root.height;
@@ -381,7 +381,7 @@ component StageItem inherits Rectangle {
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.released(); }
     }
-    Grip {
+    if !root.item.moves-only: Grip {
         at-x: root.px(root.bw / 2, -root.bh / 2);
         at-y: root.py(root.bw / 2, -root.bh / 2);
         stage-w: root.width; stage-h: root.height;
@@ -390,7 +390,7 @@ component StageItem inherits Rectangle {
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.released(); }
     }
-    Grip {
+    if !root.item.moves-only: Grip {
         at-x: root.px(root.bw / 2, root.bh / 2);
         at-y: root.py(root.bw / 2, root.bh / 2);
         stage-w: root.width; stage-h: root.height;
@@ -399,7 +399,7 @@ component StageItem inherits Rectangle {
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.released(); }
     }
-    Grip {
+    if !root.item.moves-only: Grip {
         at-x: root.px(-root.bw / 2, root.bh / 2);
         at-y: root.py(-root.bw / 2, root.bh / 2);
         stage-w: root.width; stage-h: root.height;
@@ -411,7 +411,7 @@ component StageItem inherits Rectangle {
 
     // The edges' midpoints, top, right, bottom, left as Rust numbers them:
     // a pull on one stretches that axis alone.
-    Grip {
+    if !root.item.moves-only: Grip {
         at-x: root.px(0px, -root.bh / 2);
         at-y: root.py(0px, -root.bh / 2);
         stage-w: root.width; stage-h: root.height;
@@ -420,7 +420,7 @@ component StageItem inherits Rectangle {
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.released(); }
     }
-    Grip {
+    if !root.item.moves-only: Grip {
         at-x: root.px(root.bw / 2, 0px);
         at-y: root.py(root.bw / 2, 0px);
         stage-w: root.width; stage-h: root.height;
@@ -429,7 +429,7 @@ component StageItem inherits Rectangle {
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.released(); }
     }
-    Grip {
+    if !root.item.moves-only: Grip {
         at-x: root.px(0px, root.bh / 2);
         at-y: root.py(0px, root.bh / 2);
         stage-w: root.width; stage-h: root.height;
@@ -438,7 +438,7 @@ component StageItem inherits Rectangle {
         dragged(x, y, snap) => { root.dragged(x, y, snap); }
         released => { root.released(); }
     }
-    Grip {
+    if !root.item.moves-only: Grip {
         at-x: root.px(-root.bw / 2, 0px);
         at-y: root.py(-root.bw / 2, 0px);
         stage-w: root.width; stage-h: root.height;
@@ -449,7 +449,7 @@ component StageItem inherits Rectangle {
     }
 
     // The rotation handle, above the top edge.
-    Grip {
+    if !root.item.moves-only: Grip {
         turn: true;
         at-x: root.px(0px, -root.bh / 2 - root.stem);
         at-y: root.py(0px, -root.bh / 2 - root.stem);
