@@ -5,96 +5,147 @@ SPDX-FileCopyrightText: 2026 Armagan Bice
 
 # Audio Visualizer
 
-`concat.audio-visualizer`: a built-in Concat effect that draws spectrum bars over the picture. They stand as tall as the sound under them is loud and can be laid out as a row, a ring, a mirrored row, a meter's lit blocks or a set of waves.
+**Bars, rings, meters and waves that rise and fall with the sound of your video.** Lay it over a clip, choose *Follow the Sound*, and drag it where you want it. It is built into Concat: nothing to install, and nothing leaves your machine.
 
 ![The five styles: Bars, Radial, Double, Blocks and Wave](preview.jpg)
 
 *Left to right: Bars, Radial, Double, Blocks, Wave.*
 
-## How it moves
+| | |
+|---|---|
+| **Package** | `concat.audio-visualizer` |
+| **Where** | **Effects** tab, **Stylize** (also on the **Flash** shelf) |
+| **Good for** | Music videos, podcasts, lyric clips, audiograms |
+| **Drawn by** | One WGSL shader, the same in the preview and the export |
 
-A shader is given the picture, not the sound, so the window listens for it. The bars stand as tall as the **Sound Level** knob says, and **Follow the Sound** writes that knob from the sound itself:
+**Contents:** [Quick start](#quick-start) · [Styles](#styles) · [Recipes](#recipes) · [Settings](#settings) · [Placing it](#placing-it-on-the-preview) · [Follow the Sound](#follow-the-sound) · [Limits](#limits) · [Troubleshooting](#troubleshooting) · [For package authors](#for-package-authors) · [Development](#development)
 
-1. Right-click the effect layer on the timeline and choose **Follow the Sound**.
-2. Concat reads every clip heard under the layer, from the same waveform data the lanes draw. A muted lane is skipped; each clip's trims, speed, volume and fades are taken into account.
-3. How loud they are together, thirty times a second, is laid on **Sound Level** as keys, in one undo step:
-   - silence is 0;
-   - the loudest the layer hears is 100;
-   - after a hit the level falls back over about half a second, like a meter's needle.
+## Quick start
 
-Run it again after the sound or the layer changes; it replaces the keys it wrote before. Without keys, Sound Level is a fixed height that can be set or keyed by hand.
-
-The shader cannot hear frequencies, so the bands do not split the sound into lows and highs. Instead:
-
-- The lows rise first. A quiet passage moves them and leaves the highs low; a loud one lifts the whole row.
-- Each band wanders on its own about the level, six new heights a second, eased from one to the next.
-- In silence the bars rest at their floor.
-
-## Using it
-
-1. Open the **Effects** tab in the media pane and go to **Stylize** (it is also on the **Flash** shelf).
-2. Drag **Audio Visualizer** onto a lane **above** the video. An effect layer changes the lanes beneath it, so on a lane below the video it shows nothing.
-3. Drag the layer's end out to cover as much of the video as it should.
+1. Open the **Effects** tab in the media pane and go to **Stylize**.
+2. Drag **Audio Visualizer** onto a lane **above** your video. An effect layer changes only the lanes beneath it.
+3. Stretch the layer over the part of the video it should cover.
 4. Right-click the layer and choose **Follow the Sound**.
-5. Select the layer and set the knobs under **Effects** in the inspector.
+5. With the layer selected, drag on the preview to place it, and set the look under **Effects** in the inspector.
 
-Clicking the card only auditions the effect over the preview; double-click it or press **+** to lay it at the playhead.
+Clicking the card only auditions the effect. Double-click it, or press **+**, to lay it at the playhead.
 
-### Placing it on the preview
+## Styles
 
-With the layer selected, a box appears round the meter on the preview. **Drag anywhere on the preview** to move it:
+| Style | What it draws | Lows and highs |
+|---|---|---|
+| **Bars** | A row of bars standing on a line near the bottom of the frame | Left to right |
+| **Radial** | A ring of bars round the middle, its two halves mirrored | Top to bottom |
+| **Double** | A row of bars growing up and down from a middle line | Left to right |
+| **Blocks** | A level meter: each band is a stack of up to 14 lit segments | Left to right; the colour runs bottom to top |
+| **Wave** | Three glowing lines swinging about a middle line, pinched at the ends | A wide slow line, a middle one and a tight quick one |
+
+Bars, Double, Blocks and Wave share one strip, so switching between them keeps the visualizer in place. Radial sits round the middle of the frame instead.
+
+## Recipes
+
+Starting points, drawn by the effect itself. A knob that is not listed stays at its default.
+
+![Five recipes: a strip along the bottom edge, a ring, a centred row, a corner meter and a wide wave](recipes.jpg)
+
+| Recipe | Style | Bars | Height | Width | Move Across | Move Up |
+|---|---|---|---|---|---|---|
+| **Edge to edge**, along the bottom | Bars | 64 | 35 | 100 | 0 | −12 |
+| **Ring** round a logo or cover | Radial | 96 | 80 | 80 | 0 | 0 |
+| **Podcast row** across the middle | Double | 72 | 60 | 90 | 0 | 24.5 |
+| **Corner meter**, bottom left | Blocks | 16 | 45 | 25 | −34 | 0 |
+| **Wide wave** across the middle | Wave | 48 | 70 | 100 | 0 | 22 |
+
+The picture has them in this order, left to right and top to bottom, with Sound Level at 85 (90 for the wave).
+
+- **One solid colour:** set Low Color and High Color the same.
+- **Subtler, over a busy picture:** lower Opacity.
+- **A round logo in the middle:** the ring's inside stays clear, 28 % of the frame's height across at Width 80.
+
+## Settings
+
+| Setting | Range | Default | What it does |
+|---|---|---|---|
+| **Style** | five styles | Bars | How the bands are drawn. |
+| **Bars** | 16–96 | 48 | How many bands. Radial shows half as many on each side. Wave always draws three lines, so this hardly changes it. |
+| **Sound Level** | 0–100 % | 70 | How loud the sound is, so how tall the bands stand. **Follow the Sound** writes it as keyframes. |
+| **Height** | 10–100 % | 60 | How far the bands can reach. At 100 % a row takes 45 % of the frame's height. |
+| **Width** | 10–100 % | 80 | How much of the frame's width a row takes. For Radial, the size of the ring. |
+| **Move Across** | −50–50 % | 0 | Right (positive) or left, as a share of the frame's width. |
+| **Move Up** | −50–50 % | 0 | Up (positive) or down, as a share of the frame's height. |
+| **Opacity** | 0–100 % | 92 | How strongly it covers the picture. |
+| **Low Color** | colour | gold `#F5B842` | The low bands; in Blocks, the bottom segments. |
+| **High Color** | colour | turquoise `#2ED4BF` | The high bands; in Blocks, the top segments. |
+
+Sizes and places are shares of the frame, and edges are softened over a pixel, so it looks the same at any export size. It also draws over transparent pictures.
+
+## Placing it on the preview
+
+Select the layer, and a box appears round the visualizer. **Drag anywhere on the preview** to move it.
 
 - It snaps to the frame's edges and centre, and to other pictures, as a clip does.
 - Hold **Shift** to keep it on one axis.
 - One drag is one undo step.
+- If Move Across or Move Up has keyframes, the drag sets one at the playhead, so the visualizer can travel.
 
-The drag writes **Move Across** and **Move Up**, so the same place can also be typed in. The box has no corner or rotation grips; use **Width** and **Height** for its size.
+The box has no corner or rotation grips. Use **Width** and **Height** for the size.
 
-A click inside the box selects the layer rather than the picture under it, because the layer is on top.
+## Follow the Sound
 
-## Styles
+A shader is given the picture, not the sound. So Concat listens for it, and writes what it hears into **Sound Level** as ordinary keyframes.
 
-| Style  | What it draws |
-|--------|---------------|
-| Bars   | A row of bars standing on a line near the bottom of the frame. |
-| Radial | A ring of bars round the middle. The lows are at the top, mirrored down both sides to meet in the highs at the bottom. |
-| Double | The row of bars growing up and down from a middle line, mirrored. |
-| Blocks | A level meter: each band is a stack of lit segments, coloured from **Low Color** at the bottom to **High Color** at the top. |
-| Wave   | Three lines swinging about a middle line: a wide slow one for the lows, a tight quick one for the highs and one between, each with a soft glow and pinched to nothing at the ends. |
+```mermaid
+flowchart LR
+    A[Clips heard under the layer] --> B[Waveform data the timeline draws]
+    B --> C[Loudness, 30 times a second]
+    C --> D[Keyframes on Sound Level]
+    D --> E[Shader: preview and export]
+```
 
-Bars, Double, Blocks and Wave share one strip. Switching between them keeps the meter where it is; Radial sits round the middle instead.
+**What it hears.** Every video and audio clip under the layer, added together. It counts trims, constant speed, volume and fades, and skips muted lanes and clips.
 
-## Settings
+**What it writes.**
 
-| Setting     | Range        | Default   | What it does |
-|-------------|--------------|-----------|--------------|
-| Style       | see above    | Bars      | How the bands are drawn. |
-| Bars        | 16–96        | 48        | How many bands. Radial mirrors them, so it shows half as many around each side. |
-| Sound Level | 0–100 %      | 70        | How loud the sound is, so how tall the bands stand. **Follow the Sound** writes it as keys. |
-| Height      | 10–100 %     | 60        | How tall the bands can reach: up to 45 % of the frame's height for the row styles, or the ring's reach. |
-| Width       | 10–100 %     | 80        | How much of the frame's width the row takes. For Radial, the ring's size, where 80 % is its default size. |
-| Move Across | −50–50 %     | 0         | Moves it right (positive) or left, as a share of the frame's width. |
-| Move Up     | −50–50 %     | 0         | Moves it up (positive) or down, as a share of the frame's height. |
-| Opacity     | 0–100 %      | 92        | How strongly the bars cover the picture. It is the package's intensity knob. |
-| Low Color   | colour       | gold      | The colour of the low bands (the bottom segments in Blocks). |
-| High Color  | colour       | turquoise | The colour of the high bands (the top segments in Blocks). |
+- **100** is the loudest passage under the layer. The top 2 % is levelled off, so one click does not flatten everything else.
+- **0** is silence: anything more than 42 dB below full scale.
+- After a hit, the level falls from top to bottom in about half a second, like a meter's needle.
+- Keyframes go only where the level turns or bends, so there are far fewer than thirty a second.
 
-The bars are laid over the picture with straight alpha, so they show over a transparent layer as well as an opaque one. Their edges are softened over a pixel, so they stay clean at any export size.
+**What you can do with it.** The result is plain keyframes: edit, move or delete them like any others. The whole run is one undo step, and running it again replaces every keyframe on Sound Level.
 
-## Files
+**How the bands move.** The shader gets one number, the loudness, and spreads it over the bands:
 
-| File            | What it is |
-|-----------------|------------|
-| `effect.toml`   | The manifest: the knobs, the shader entry, the card, and the `[stage]` and `[sound]` tables. |
-| `effect.wgsl`   | The shader. It is worked in the display encoding (`space = "display"`), where the two default colours were picked. |
-| `fixtures.toml` | Probes: flat-colour pictures through the shader, with the middle pixel pinned from the GPU's own rendering. |
-| `preview.jpg`   | The picture at the top of this file. It is not part of the package. |
+- The lows rise first. A quiet passage moves them and leaves the highs low; a loud one lifts the whole row.
+- Each band also wanders a little on its own, to a new height six times a second.
+- In silence the bars rest at a thin floor instead of vanishing.
 
-The shelf's card is `src/crates/concat/cards/concat.audio-visualizer.jpg`, drawn by the app on a GPU.
+## Limits
 
-## For package authors: the `[stage]` table
+- **It follows loudness, not frequencies.** The bands do not show the real bass and treble. It is a look, not a measuring instrument.
+- **It does not update by itself.** Run Follow the Sound again after changing the sound, or after moving or trimming the layer.
+- **It does not hear everything.** Volume keyframes and audio effects on a clip are not counted. A clip with a speed curve and its pitch kept is read at its average speed, so the match can drift.
+- **It must be the first effect on its layer** to be dragged on the preview or to follow the sound.
 
-This package introduced an optional manifest table that lets any effect which draws something in a place it chooses (a meter, a badge) be dragged on the preview:
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| Nothing appears | Put the layer on a lane **above** the video, and check that the playhead is inside it. |
+| The bars move but ignore the sound | Run **Follow the Sound**. Until then Sound Level is one fixed height, and the bars only wander. |
+| **Follow the Sound** is missing from the menu | Right-click the effect *layer*, not a clip. The visualizer must be the layer's first effect. |
+| **Follow the Sound** is greyed out | Unlock the layer's lane. |
+| "No sound plays under this layer" | The clips under it are muted, silent, or outside the layer's stretch. |
+| The bars no longer match the sound | Something changed since the last run. Run it again. |
+| The preview does not drag it | Select the layer, check that the lane is not locked, and make the visualizer its first effect. |
+| The bars are too low | Raise **Height**. Sound Level is overwritten the next time the command runs. |
+
+## For package authors
+
+The visualizer brought two optional tables to `effect.toml`. Any effect drawn by a shader can use them.
+
+### `[stage]`: dragged on the preview
+
+For an effect that draws something in a place it chooses, such as a meter or a badge.
 
 ```toml
 [stage]
@@ -102,59 +153,63 @@ across = "across"   # the knob a drag to the right raises
 up = "up"           # the knob a drag towards the top raises
 bounds = [          # centre across, centre down, width, height
     "50 + across",
-    "if(style == 1, 50 - up, 88 - up - 22.5 * height / 100)",
-    "if(style == 1, 2 * (14 + 26 * height / 100) * width / 80 / aspect, width)",
-    "if(style == 1, 2 * (14 + 26 * height / 100) * width / 80, 45 * height / 100)",
+    "50 - up",
+    "width",
+    "height",
 ]
 ```
 
-- **`across` and `up`** name two of the package's `float` or `int` knobs.
-  - A drag moves each by as much as the pointer travels, in percent of the frame, held to the knob's range.
-  - A knob that has keys gets a key at the playhead.
-- **`bounds`** is the box drawn round the drawing.
-  - It is four expressions in the package expression language, over the knobs and `aspect` (the frame's width over its height).
-  - They give the centre across, the centre down, the width and the height. Across values are in percent of the frame's width, down values in percent of its height.
-  - Without `bounds` the box is the whole frame.
-- The manifest is refused at load when the table:
-  - is on anything but an effect with a `[wgsl]` shader;
-  - names a knob that does not exist or is not a number;
-  - names the same knob twice;
-  - reads a name in `bounds` that is neither a knob nor `aspect`;
-  - has `bounds` that do not come to numbers at every knob's default, minimum and maximum.
+- **`across` and `up`** name two different `float` or `int` knobs. A drag moves each by as much as the pointer travels, in percent of the frame, held to the knob's range.
+- **`bounds`** is the box drawn round the drawing: four expressions over the knobs and `aspect`, the frame's width over its height. Values across are in percent of the frame's width, values down in percent of its height. Without it, the box is the whole frame.
 
-The drag only works when the package is the **first** effect on the layer.
-
-## For package authors: the `[sound]` table
-
-A second optional table lets any effect move with the sound:
+### `[sound]`: moved by the sound
 
 ```toml
 [sound]
-level = "level"   # the knob Follow the Sound writes the loudness into
+level = "level"     # the knob Follow the Sound writes into
 ```
 
-- **`level`** names a `float` knob with `animate = true` whose range covers 0 to 100.
-- With the table, an effect layer whose **first** effect is the package gets **Follow the Sound** on its right-click menu. The command writes the loudness under the layer into the knob as keys: 0 for silence, 100 for the loudest the layer hears.
-- The shader reads the knob as it reads any other. It still hears nothing itself.
-- The manifest is refused at load when the table is on anything but an effect with a `[wgsl]` shader, or names a knob that does not exist, is not a keyable `float`, or does not hold 0 to 100.
+- **`level`** names a `float` knob with `animate = true` that holds 0 to 100.
+- The effect's layers get **Follow the Sound** on their menu. The shader reads the knob like any other.
 
-## Testing
+### What is refused
 
-```powershell
+Both tables are checked when the package loads, and a wrong one is refused with the reason:
+
+- either table on an effect that has no `[wgsl]` shader;
+- a knob that does not exist, or is of the wrong kind;
+- the same knob for `across` and `up`;
+- a `level` knob that cannot be keyed, or does not hold 0 to 100;
+- `bounds` that read an unknown name, or do not come to numbers at every knob's default, minimum and maximum.
+
+## Development
+
+| File | What it is |
+|---|---|
+| [`effect.toml`](effect.toml) | The manifest: the knobs, the shader entry, the card, `[stage]` and `[sound]` |
+| [`effect.wgsl`](effect.wgsl) | The shader |
+| [`fixtures.toml`](fixtures.toml) | Probes: flat colours through the shader, with the middle pixel pinned |
+| `preview.jpg`, `recipes.jpg` | The pictures on this page |
+| [`sound.rs`](../../../concat/src/studio/sound.rs) | Follow the Sound |
+| [`stage.rs`](../../../concat/src/studio/stage.rs) | Dragging on the preview |
+| [`manifest.rs`](../../src/manifest.rs) | Reading and checking the two tables |
+
+**Test it.** The first checks every built-in package's manifest and fixtures; the second draws every probe on the GPU; the third covers Follow the Sound.
+
+```sh
 cd src
 cargo test -p concat-effects --lib
 cargo test -p concat-render --features gpu --lib every_package_probe_holds
+cargo test -p concat --lib studio::sound
 ```
 
-- The first loads every built-in package, checks its manifest (including `[stage]` and `[sound]`) and its fixtures.
-- The second draws every probe on the GPU.
-- `concat-cli check` refuses `concat.` packages, so it cannot be used on this one.
+**Draw a still** without opening the editor. `--moment` is the time in seconds and `--set` turns a knob; styles count from 0 (Bars) to 4 (Wave).
 
-To see a still of the effect:
-
-```powershell
-concat-cli preview picture.png out.jpg --effect concat.audio-visualizer --width 540 --height 960 --moment 1.1 --set style=4 --set height=80 --set level=90
+```sh
+cargo run -p concat-cli -- preview picture.png out.jpg --effect concat.audio-visualizer --width 1280 --height 720 --moment 1.1 --set style=1 --set bars=96 --set height=80 --set level=85
 ```
+
+`concat-cli check` refuses packages named `concat.`, so it cannot be used on this one.
 
 ## Licence
 
