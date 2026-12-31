@@ -688,6 +688,9 @@ export struct StageItemData {
     rotation: float,
     /// The clip's scale, for the readout under the box.
     scale: float,
+    /// An effect layer that places what it draws: its box is only moved,
+    /// by its package's knobs, and has no grips and no readout.
+    moves-only: bool,
     /// The selected clip's mask, when it has one and is the only one
     /// selected: its shape as a place in the picker (-1 for none), its
     /// outline as path commands on a thousand-unit box over the frame, and

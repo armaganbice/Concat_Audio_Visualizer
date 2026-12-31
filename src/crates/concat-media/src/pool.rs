@@ -2028,16 +2028,15 @@ pub(crate) mod tests {
     /// channel encodes the frame index (x2 to survive compression
     /// rounding).
     pub(crate) fn counting_video(name: &str, size: u32, frames: u32) -> PathBuf {
+        counting_video_with(name, size, frames, &EncodeOptions::default())
+    }
+
+    /// [`counting_video`], encoded as `options` say.
+    fn counting_video_with(name: &str, size: u32, frames: u32, options: &EncodeOptions) -> PathBuf {
         let path =
             std::env::temp_dir().join(format!("concat-pool-{name}-{}.mp4", std::process::id()));
-        let mut encoder = Encoder::create(
-            &path,
-            size,
-            size,
-            FrameRate::THIRTY,
-            &EncodeOptions::default(),
-        )
-        .expect("the linked FFmpeg encodes h264");
+        let mut encoder = Encoder::create(&path, size, size, FrameRate::THIRTY, options)
+            .expect("the linked FFmpeg encodes h264");
         for index in 0..frames {
             let mut frame = Frame::black(size, size);
             frame.fill([(index * 2).min(255) as u8, 40, 40, 255]);
@@ -2421,10 +2420,15 @@ pub(crate) mod tests {
     /// keyframes fall is the encoder's to choose - a VideoToolbox clip has
     /// one every twelve frames, an OpenH264 one every sixty - so the test
     /// reads them from the index and scrubs between two of them, nearer
-    /// the first.
+    /// the first. Not a GPU's encoder: Intel's puts one every 256 frames,
+    /// and the clip's 120 held no second one to scrub towards.
     #[test]
     fn a_scrub_is_shown_the_nearest_keyframe_and_never_caches_it_as_the_frame() {
-        let path = counting_video("nearest", 64, 120);
+        let options = EncodeOptions {
+            hardware: false,
+            ..EncodeOptions::default()
+        };
+        let path = counting_video_with("nearest", 64, 120, &options);
         let pool = ReaderPool::new(64 * 1024 * 1024, 8);
         let facts = pool.facts_for(&path, false).expect("probes");
         let keys: Vec<i64> = facts
